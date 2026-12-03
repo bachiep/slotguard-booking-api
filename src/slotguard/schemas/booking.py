@@ -58,6 +58,9 @@ class BookingResponse(BaseModel):
     updated_at: datetime
 
 
+BookingRead = BookingResponse
+
+
 class PaginatedBookingsResponse(BaseModel):
     """Paginated booking list payload."""
 

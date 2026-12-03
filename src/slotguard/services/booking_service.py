@@ -1,7 +1,11 @@
 """Booking reservation, overlap validation, concurrency control, and cancellation."""
 
+import hashlib
+import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from slotguard.core.clock import Clock, ensure_utc
@@ -14,7 +18,7 @@ from slotguard.core.exceptions import (
 )
 from slotguard.core.locks import ResourceLockManager
 from slotguard.core.metrics import SlotGuardMetrics
-from slotguard.models.booking import Booking, BookingStatus
+from slotguard.models.booking import Booking, BookingIdempotencyKey, BookingStatus
 from slotguard.models.resource import Resource
 from slotguard.models.user import User, UserRole
 from slotguard.repositories.booking_repository import BookingRepository
@@ -26,6 +30,14 @@ from slotguard.schemas.booking import (
 )
 
 CANCELLABLE_STATUSES = {BookingStatus.HOLD.value, BookingStatus.CONFIRMED.value}
+
+
+@dataclass(frozen=True, slots=True)
+class BookingCreationResult:
+    """Outcome of create_booking indicating whether response was idempotently replayed."""
+
+    booking: BookingResponse
+    idempotent_replay: bool
 
 
 class BookingService:
@@ -78,24 +90,99 @@ class BookingService:
             )
         return duration_seconds // 60
 
+    @staticmethod
+    def _compute_booking_request_hash(
+        *,
+        resource_id: int,
+        start_time: datetime,
+        end_time: datetime,
+        notes: str | None,
+    ) -> str:
+        canonical_json = json.dumps(
+            {
+                "resource_id": resource_id,
+                "start_time_utc_iso": start_time.isoformat(),
+                "end_time_utc_iso": end_time.isoformat(),
+                "notes": notes,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
+
+    def _resolve_idempotency_replay(
+        self,
+        record: BookingIdempotencyKey,
+        request_hash: str,
+    ) -> BookingCreationResult:
+        if record.request_hash != request_hash:
+            raise ConflictError(
+                "Idempotency-Key was already used with a different booking request payload.",
+                error_code="IDEMPOTENCY_KEY_CONFLICT",
+            )
+        if self._metrics is not None:
+            self._metrics.record_booking_idempotent_replay()
+        return BookingCreationResult(
+            booking=BookingResponse.model_validate_json(record.response_payload),
+            idempotent_replay=True,
+        )
+
     async def create_booking(
         self,
         user_id: int,
         payload: BookingCreateRequest,
-    ) -> BookingResponse:
-        """Reserve a time slot as a HOLD with serialized half-open overlap prevention."""
+        *,
+        idempotency_key: str | None = None,
+    ) -> BookingCreationResult:
+        """Reserve a time slot as a HOLD with serialized overlap and idempotency protection."""
         start_time = ensure_utc(payload.start_time)
         end_time = ensure_utc(payload.end_time)
+        normalized_notes = payload.notes.strip() if payload.notes else None
+
+        cleaned_idem_key: str | None = None
+        request_hash: str | None = None
+        if idempotency_key is not None:
+            cleaned_idem_key = idempotency_key.strip()
+            if not cleaned_idem_key:
+                raise BusinessRuleError("Idempotency-Key header must not be blank.")
+            request_hash = self._compute_booking_request_hash(
+                resource_id=payload.resource_id,
+                start_time=start_time,
+                end_time=end_time,
+                notes=normalized_notes,
+            )
+            existing_idem = await self._bookings.get_idempotency_record(
+                user_id=user_id,
+                idempotency_key=cleaned_idem_key,
+            )
+            if existing_idem is not None:
+                return self._resolve_idempotency_replay(existing_idem, request_hash)
 
         async with self._lock_manager.acquire(payload.resource_id):
-            # End any read transaction opened by auth dependencies so the overlap check
-            # sees the latest committed bookings from preceding serialized requests.
+            # End any read transaction opened by auth dependencies or pre-lock checks so
+            # serialized requests observe the latest committed bookings and idempotency keys.
             await self._session.rollback()
+
+            if cleaned_idem_key is not None and request_hash is not None:
+                existing_idem = await self._bookings.get_idempotency_record(
+                    user_id=user_id,
+                    idempotency_key=cleaned_idem_key,
+                )
+                if existing_idem is not None:
+                    return self._resolve_idempotency_replay(existing_idem, request_hash)
 
             now = self._clock.now()
             resource = await self._bookings.lock_resource_for_booking(payload.resource_id)
             if resource is None:
                 raise NotFoundError(f"Resource {payload.resource_id} was not found.")
+
+            if cleaned_idem_key is not None and request_hash is not None:
+                existing_idem = await self._bookings.get_idempotency_record(
+                    user_id=user_id,
+                    idempotency_key=cleaned_idem_key,
+                )
+                if existing_idem is not None:
+                    return self._resolve_idempotency_replay(existing_idem, request_hash)
 
             duration_minutes = self._validate_slot_against_resource(
                 resource, start_time, end_time, now
@@ -108,7 +195,10 @@ class BookingService:
             ):
                 if self._metrics is not None:
                     self._metrics.record_booking_conflict()
-                raise ConflictError("Requested time slot overlaps an existing active booking.")
+                raise ConflictError(
+                    "Requested time slot overlaps an existing active booking.",
+                    error_code="SLOT_OVERLAP",
+                )
 
             total_price_cents = (resource.hourly_rate_cents * duration_minutes) // 60
             booking = Booking(
@@ -119,15 +209,54 @@ class BookingService:
                 status=BookingStatus.HOLD.value,
                 total_price_cents=total_price_cents,
                 hold_expires_at=now + timedelta(seconds=self._settings.booking_hold_ttl_seconds),
-                notes=payload.notes.strip() if payload.notes else None,
+                notes=normalized_notes,
                 created_at=now,
                 updated_at=now,
             )
-            await self._bookings.create(booking)
+
+            if cleaned_idem_key is None or request_hash is None:
+                await self._bookings.create(booking)
+                await self._session.commit()
+                if self._metrics is not None:
+                    self._metrics.record_hold_created()
+                return BookingCreationResult(
+                    booking=BookingResponse.model_validate(booking),
+                    idempotent_replay=False,
+                )
+
+            try:
+                async with self._session.begin_nested():
+                    await self._bookings.create(booking)
+                    booking_response = BookingResponse.model_validate(booking)
+                    idem_record = BookingIdempotencyKey(
+                        user_id=user_id,
+                        idempotency_key=cleaned_idem_key,
+                        request_hash=request_hash,
+                        booking_id=booking.id,
+                        response_payload=booking_response.model_dump_json(),
+                        created_at=now,
+                    )
+                    await self._bookings.create_idempotency_record(idem_record)
+            except IntegrityError as exc:
+                await self._session.rollback()
+                existing_after_race = await self._bookings.get_idempotency_record(
+                    user_id=user_id,
+                    idempotency_key=cleaned_idem_key,
+                )
+                if existing_after_race is None:
+                    raise
+                try:
+                    return self._resolve_idempotency_replay(existing_after_race, request_hash)
+                except ConflictError as conflict_exc:
+                    raise conflict_exc from exc
+
             await self._session.commit()
             if self._metrics is not None:
                 self._metrics.record_hold_created()
-            return BookingResponse.model_validate(booking)
+            return BookingCreationResult(
+                booking=booking_response,
+                idempotent_replay=False,
+            )
 
     async def list_bookings(
         self,
@@ -240,7 +369,10 @@ class BookingService:
             ):
                 if self._metrics is not None:
                     self._metrics.record_booking_conflict()
-                raise ConflictError("Requested time slot overlaps an existing active booking.")
+                raise ConflictError(
+                    "Requested time slot overlaps an existing active booking.",
+                    error_code="SLOT_OVERLAP",
+                )
 
             fresh.start_time = start_time
             fresh.end_time = end_time

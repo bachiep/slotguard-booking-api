@@ -27,6 +27,7 @@ class ProblemDetail(BaseModel):
     instance: str
     timestamp: str
     request_id: str | None = None
+    error_code: str | None = None
     errors: list[dict[str, Any]] | None = None
 
 
@@ -38,6 +39,7 @@ def _build_problem_response(
     title: str,
     detail: str,
     error_type: str,
+    error_code: str | None = None,
     headers: dict[str, str] | None = None,
     errors: list[dict[str, Any]] | None = None,
 ) -> JSONResponse:
@@ -50,6 +52,7 @@ def _build_problem_response(
         instance=request.url.path,
         timestamp=clock.now().isoformat(),
         request_id=request_id,
+        error_code=error_code,
         errors=errors,
     )
     return JSONResponse(
@@ -72,6 +75,7 @@ def register_exception_handlers(app: FastAPI, clock: Clock) -> None:
             title=exc.title,
             detail=exc.detail,
             error_type=exc.error_type,
+            error_code=exc.error_code,
             headers=exc.headers,
             errors=exc.errors,
         )

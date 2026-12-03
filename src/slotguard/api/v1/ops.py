@@ -106,6 +106,7 @@ async def get_metrics_summary(
         ),
         bookings=BookingMetricsSummary(
             holds_created=snap.holds_created,
+            idempotent_replays=snap.bookings_idempotent_replays,
             conflicts_blocked_409=snap.conflicts_blocked_409,
             cancellations=snap.cancellations,
         ),

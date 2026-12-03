@@ -1,0 +1,247 @@
+{
+  "benchmark_version": "2.2.0",
+  "measured_at_utc": "2026-12-03T18:14:22.151765+00:00",
+  "environment": {
+    "python_version": "3.13.7",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "database_dialect": "sqlite",
+    "rate_limit_backend": "memory"
+  },
+  "server_url": "http://127.0.0.1:56389",
+  "scenarios": [
+    {
+      "name": "A: 100-Request Double-Booking Race Burst",
+      "total_requests": 100,
+      "status_counts": {
+        "201": 1,
+        "409": 99
+      },
+      "elapsed_seconds": 1.081,
+      "rps": 92.5,
+      "p50_ms": 690.58,
+      "p95_ms": 1022.06,
+      "p99_ms": 1053.42,
+      "min_ms": 184.56,
+      "max_ms": 1055.81,
+      "server_p50_ms": 398.71,
+      "server_p95_ms": 801.9,
+      "queuing_p95_ms": 220.16,
+      "assertions_passed": true,
+      "notes": "1 x 201 HOLD Created, 99 x 409 Conflict Blocked, 0 double-bookings"
+    },
+    {
+      "name": "B: 60 Concurrent Distinct-Slot Bookings",
+      "total_requests": 60,
+      "status_counts": {
+        "201": 60
+      },
+      "elapsed_seconds": 1.812,
+      "rps": 33.1,
+      "p50_ms": 990.61,
+      "p95_ms": 1657.48,
+      "p99_ms": 1726.21,
+      "min_ms": 237.64,
+      "max_ms": 1726.21,
+      "server_p50_ms": 35.16,
+      "server_p95_ms": 63.02,
+      "queuing_p95_ms": 1594.46,
+      "assertions_passed": true,
+      "notes": "60 x 201 HOLD Created across 5 resources x 12 slots, 0 conflicts/errors"
+    },
+    {
+      "name": "C: 30 Concurrent Identical Webhook Replays",
+      "total_requests": 30,
+      "status_counts": {
+        "200": 30
+      },
+      "elapsed_seconds": 0.629,
+      "rps": 47.7,
+      "p50_ms": 392.85,
+      "p95_ms": 566.7,
+      "p99_ms": 598.86,
+      "min_ms": 207.31,
+      "max_ms": 598.86,
+      "server_p50_ms": 16.49,
+      "server_p95_ms": 54.17,
+      "queuing_p95_ms": 512.53,
+      "assertions_passed": true,
+      "notes": "30 x 200 OK (1 processed, 29 already_processed), 1 CONFIRMED booking, 1 outbox row"
+    },
+    {
+      "name": "D: Stepped Concurrency Load Curve (c=1,10,25,60,100)",
+      "total_requests": 196,
+      "status_counts": {
+        "201": 196
+      },
+      "elapsed_seconds": 3.576,
+      "rps": 54.8,
+      "p50_ms": 691.58,
+      "p95_ms": 1318.82,
+      "p99_ms": 1478.66,
+      "min_ms": 19.1,
+      "max_ms": 1507.46,
+      "server_p50_ms": 45.49,
+      "server_p95_ms": 787.47,
+      "queuing_p95_ms": 531.35,
+      "assertions_passed": true,
+      "notes": "196 x 201 HOLD Created across c in [1, 10, 25, 60, 100] on 10 isolated resources"
+    },
+    {
+      "name": "E: 25-Way Same-Key Idempotency Replay Burst",
+      "total_requests": 25,
+      "status_counts": {
+        "201": 25
+      },
+      "elapsed_seconds": 0.427,
+      "rps": 58.5,
+      "p50_ms": 302.38,
+      "p95_ms": 389.15,
+      "p99_ms": 391.8,
+      "min_ms": 120.66,
+      "max_ms": 391.8,
+      "server_p50_ms": 15.11,
+      "server_p95_ms": 23.75,
+      "queuing_p95_ms": 365.4,
+      "assertions_passed": true,
+      "notes": "25 x 201 (1 new HOLD + 24 X-Idempotent-Replay: true, 1 DB row) + 1 x 409 IDEMPOTENCY_KEY_CONFLICT on mutated payload"
+    }
+  ],
+  "load_curve": [
+    {
+      "concurrency": 1,
+      "total_requests": 1,
+      "status_counts": {
+        "201": 1
+      },
+      "elapsed_seconds": 0.019,
+      "rps": 52.1,
+      "client_p50_ms": 19.1,
+      "client_p95_ms": 19.1,
+      "client_p99_ms": 19.1,
+      "server_p50_ms": 10.88,
+      "server_p95_ms": 10.88,
+      "queuing_p95_ms": 8.22,
+      "assertions_passed": true
+    },
+    {
+      "concurrency": 10,
+      "total_requests": 10,
+      "status_counts": {
+        "201": 10
+      },
+      "elapsed_seconds": 0.166,
+      "rps": 60.1,
+      "client_p50_ms": 89.0,
+      "client_p95_ms": 151.51,
+      "client_p99_ms": 151.51,
+      "server_p50_ms": 17.45,
+      "server_p95_ms": 41.45,
+      "queuing_p95_ms": 110.06,
+      "assertions_passed": true
+    },
+    {
+      "concurrency": 25,
+      "total_requests": 25,
+      "status_counts": {
+        "201": 25
+      },
+      "elapsed_seconds": 0.412,
+      "rps": 60.7,
+      "client_p50_ms": 257.06,
+      "client_p95_ms": 367.91,
+      "client_p99_ms": 379.5,
+      "server_p50_ms": 21.35,
+      "server_p95_ms": 25.78,
+      "queuing_p95_ms": 342.13,
+      "assertions_passed": true
+    },
+    {
+      "concurrency": 60,
+      "total_requests": 60,
+      "status_counts": {
+        "201": 60
+      },
+      "elapsed_seconds": 1.43,
+      "rps": 42.0,
+      "client_p50_ms": 777.69,
+      "client_p95_ms": 1242.02,
+      "client_p99_ms": 1337.36,
+      "server_p50_ms": 31.58,
+      "server_p95_ms": 48.48,
+      "queuing_p95_ms": 1193.54,
+      "assertions_passed": true
+    },
+    {
+      "concurrency": 100,
+      "total_requests": 100,
+      "status_counts": {
+        "201": 100
+      },
+      "elapsed_seconds": 1.549,
+      "rps": 64.6,
+      "client_p50_ms": 900.07,
+      "client_p95_ms": 1374.3,
+      "client_p99_ms": 1478.66,
+      "server_p50_ms": 390.21,
+      "server_p95_ms": 830.9,
+      "queuing_p95_ms": 543.4,
+      "assertions_passed": true
+    }
+  ],
+  "idempotency_burst": {
+    "concurrent_requests": 25,
+    "status_201_count": 25,
+    "new_holds_created": 1,
+    "idempotent_replays": 24,
+    "unique_booking_ids": 1,
+    "mutated_payload_status": 409,
+    "mutated_payload_error_code": "IDEMPOTENCY_KEY_CONFLICT"
+  },
+  "metrics_summary": {
+    "service": "SlotGuard Booking API",
+    "version": "2.2.0",
+    "environment": "benchmark",
+    "uptime_seconds": 8.22,
+    "timestamp": "2026-12-03T18:14:22.144181Z",
+    "requests": {
+      "total": 428,
+      "status_2xx": 328,
+      "status_4xx": 100,
+      "status_5xx": 0,
+      "rate_limit_hits_429": 0
+    },
+    "latency_ms": {
+      "sample_count": 428,
+      "p50": 48.48,
+      "p95": 760.73,
+      "avg": 229.45
+    },
+    "bookings": {
+      "holds_created": 258,
+      "idempotent_replays": 24,
+      "conflicts_blocked_409": 99,
+      "cancellations": 0
+    },
+    "webhooks": {
+      "verified": 30,
+      "processed": 1,
+      "idempotent_replays": 29,
+      "rejected": 0,
+      "ignored": 0
+    },
+    "maintenance": {
+      "expired_holds": 0,
+      "outbox_processed": 0,
+      "outbox_failed": 0
+    },
+    "database_totals": {
+      "bookings_hold": 258,
+      "bookings_confirmed": 2,
+      "bookings_cancelled": 0,
+      "bookings_expired": 0,
+      "outbox_pending": 1,
+      "outbox_sent": 1,
+      "outbox_failed": 0
+    }
+  }
+}

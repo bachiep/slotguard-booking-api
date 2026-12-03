@@ -254,6 +254,38 @@
         "method": "POST",
         "url": "{{baseUrl}}/api/v1/ops/run-maintenance"
       }
+    },
+    {
+      "name": "16. Idempotent Booking Reservation & Retry Replay (v2.2)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{memberToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "idem-postman-20261210-1800" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resource_id\": 1,\n  \"start_time\": \"2026-12-10T18:00:00Z\",\n  \"end_time\": \"2026-12-10T19:00:00Z\",\n  \"notes\": \"Retry-safe reservation\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/bookings"
+      }
+    },
+    {
+      "name": "17. Idempotency-Key Payload Conflict Guard (409 IDEMPOTENCY_KEY_CONFLICT)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{memberToken}}" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "idem-postman-20261210-1800" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resource_id\": 1,\n  \"start_time\": \"2026-12-10T19:00:00Z\",\n  \"end_time\": \"2026-12-10T20:00:00Z\",\n  \"notes\": \"Mutated payload with reused key\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/bookings"
+      }
     }
   ]
 }

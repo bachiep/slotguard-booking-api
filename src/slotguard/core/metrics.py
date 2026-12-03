@@ -34,6 +34,7 @@ class MetricsSnapshot:
     latency_p95_ms: float
     latency_avg_ms: float
     holds_created: int
+    bookings_idempotent_replays: int
     conflicts_blocked_409: int
     cancellations: int
     webhooks_verified: int
@@ -62,6 +63,7 @@ class SlotGuardMetrics:
         self._rate_limit_hits_429 = 0
 
         self._holds_created = 0
+        self._bookings_idempotent_replays = 0
         self._conflicts_blocked_409 = 0
         self._cancellations = 0
 
@@ -97,6 +99,11 @@ class SlotGuardMetrics:
         """Increment newly created HOLD booking count."""
         with self._lock:
             self._holds_created += 1
+
+    def record_booking_idempotent_replay(self) -> None:
+        """Increment idempotently replayed POST /api/v1/bookings count."""
+        with self._lock:
+            self._bookings_idempotent_replays += 1
 
     def record_booking_conflict(self) -> None:
         """Increment 409 double-booking conflict block count."""
@@ -173,6 +180,7 @@ class SlotGuardMetrics:
                 latency_p95_ms=_percentile(samples, 0.95),
                 latency_avg_ms=avg_ms,
                 holds_created=self._holds_created,
+                bookings_idempotent_replays=self._bookings_idempotent_replays,
                 conflicts_blocked_409=self._conflicts_blocked_409,
                 cancellations=self._cancellations,
                 webhooks_verified=self._webhooks_verified,
