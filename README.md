@@ -1,19 +1,13 @@
 # SlotGuard Booking API
 
-> **One-sentence pitch:** An async RESTful resource time-slot booking API built with Python 3.13, FastAPI, and Async SQLAlchemy 2.0 featuring serialized double-booking prevention, HMAC-SHA256 idempotent payment webhooks, sliding-window rate limiting, live telemetry, and an interactive Timeline & Concurrency Lab console.
+Async RESTful resource time-slot booking API built with Python 3.13, FastAPI, and Async SQLAlchemy 2.0, featuring serialized double-booking prevention, raw-body HMAC-SHA256 idempotent payment webhooks, sliding-window rate limiting, live telemetry, and an interactive Timeline & Concurrency Lab console (`GET /`).
 
 [![CI](https://github.com/bachiep/slotguard-booking-api/actions/workflows/ci.yml/badge.svg)](https://github.com/bachiep/slotguard-booking-api/actions/workflows/ci.yml)
-![Python 3.13](https://img.shields.io/badge/Python-3.13-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=flat-square&logo=fastapi&logoColor=white)
-![SQLAlchemy 2.0](https://img.shields.io/badge/SQLAlchemy-2.0%20Async-D71F00?style=flat-square)
-![Alembic](https://img.shields.io/badge/Migrations-Alembic-6BA81E?style=flat-square)
-![PostgreSQL 16](https://img.shields.io/badge/Database-SQLite%20WAL%20%2F%20PostgreSQL%2016-4169E1?style=flat-square&logo=postgresql&logoColor=white)
-![Redis 7](https://img.shields.io/badge/Rate%20Limit-Memory%20%2F%20Redis%207-DC382D?style=flat-square&logo=redis&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 ---
 
-## 1. Overview & Motivation
+## Overview
 
 - **Problem:** Time-slot booking backends (meeting rooms, sports courts, recording studios) fail in production under three recurring issues:
   1. **Double-Booking Races:** Concurrent requests for overlapping windows (`[09:00, 11:00)` and `[10:00, 12:00)`) both pass naive availability checks before either commits.
@@ -23,7 +17,7 @@
 
 ---
 
-## 2. System Architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -48,7 +42,7 @@ stateDiagram-v2
     HOLD --> EXPIRED : MaintenanceWorker past hold_expires_at (frees slot)
 ```
 
-### Key Technical Highlights (What to Inspect)
+### Core Design Decisions
 
 - **Half-Open Overlap Guard & Per-Resource Serialization (`BookingService` & `ResourceLockManager`):** Models bookings as half-open UTC intervals `[start_time, end_time)` (`existing.start_time < new_end AND existing.end_time > new_start`) backed by composite SQL index `ix_bookings_resource_status_window(resource_id, status, start_time, end_time)`. Adjacent bookings (`[09:00, 10:00)` + `[10:00, 11:00)`) succeed while concurrent overlapping requests serialize cleanly through `ResourceLockManager` (+ PostgreSQL `SELECT ... FOR UPDATE`), yielding strictly one `201 Created` and `409 Conflict` for contenders.
   - See [booking_service.py](src/slotguard/services/booking_service.py), [booking_repository.py](src/slotguard/repositories/booking_repository.py), and [locks.py](src/slotguard/core/locks.py).
@@ -67,7 +61,7 @@ stateDiagram-v2
 
 ---
 
-## 3. Tech Stack
+## Tech Stack
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
@@ -81,7 +75,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Quick Start (Run Locally in < 3 Minutes)
+## Quick Start
 
 ### Option A: Native Python 3.13 (Zero Docker Required)
 
@@ -147,7 +141,7 @@ Assigned Docker host ports:
 
 ---
 
-## 5. Sample Workflow & Signed Webhook Walkthrough
+## Sample Workflow & Signed Webhooks
 
 ```bash
 # 1. Login as the seeded member
@@ -188,7 +182,7 @@ print(r.status_code, r.json())
 
 ---
 
-## 6. Testing, Benchmarks & Verification
+## Testing & Benchmarks
 
 ```bash
 .\.venv\Scripts\ruff check .
@@ -225,7 +219,7 @@ print(r.status_code, r.json())
 
 ---
 
-## 7. Project Structure
+## Project Structure
 
 ```text
 ├── alembic/
@@ -314,7 +308,7 @@ print(r.status_code, r.json())
 
 ---
 
-## 8. Future Improvements & Known Tradeoffs
+## Tradeoffs & Limitations
 
 - **PostgreSQL `EXCLUDE USING gist` Defense-in-Depth:** Current overlap enforcement uses `ResourceLockManager` + `SELECT ... FOR UPDATE` on the parent resource row inside ACID transactions so Alembic migrations stay 100% portable across SQLite and PostgreSQL. In a PostgreSQL-only production deployment, adding an `EXCLUDE USING gist (resource_id WITH =, tstzrange(start_time, end_time, '[)') WITH &&) WHERE (status IN ('HOLD', 'CONFIRMED'))` constraint provides database-level guarantee even for out-of-band SQL writes.
 - **Dedicated Outbox Worker Process:** Running `MaintenanceWorker` inside FastAPI `lifespan` keeps deployment simple for a single instance; scaling horizontally behind a load balancer should run one dedicated worker container using `SELECT ... FOR UPDATE SKIP LOCKED` to avoid duplicate outbox polling.
