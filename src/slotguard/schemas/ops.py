@@ -26,9 +26,10 @@ class LatencyMetricsSummary(BaseModel):
 
 
 class BookingMetricsSummary(BaseModel):
-    """Booking creation, conflict blocking, and cancellation counters."""
+    """Booking creation, idempotent replay, conflict blocking, and cancellation counters."""
 
     holds_created: int
+    idempotent_replays: int
     conflicts_blocked_409: int
     cancellations: int
 

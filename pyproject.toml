@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slotguard-booking-api"
-version = "2.1.0"
-description = "Async resource time-slot booking REST API with double-booking prevention, HMAC-SHA256 idempotent payment webhooks, and sliding-window rate limiting."
+version = "2.2.0"
+description = "Async resource time-slot booking REST API with double-booking prevention, Idempotency-Key reservation replay guard, HMAC-SHA256 payment webhooks, and sliding-window rate limiting."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -43,6 +43,9 @@ testpaths = ["tests"]
 addopts = "--cov=slotguard --cov-report=term-missing --cov-fail-under=80"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+concurrency = ["greenlet", "thread"]
 
 [tool.ruff]
 line-length = 100

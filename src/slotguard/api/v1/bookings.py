@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from slotguard.api.deps import (
@@ -59,27 +59,47 @@ def _build_booking_service(
     responses={
         401: {"model": ProblemDetail, "description": "Missing or invalid Bearer token"},
         404: {"model": ProblemDetail, "description": "Resource not found"},
-        409: {"model": ProblemDetail, "description": "Time slot overlaps existing active booking"},
+        409: {
+            "model": ProblemDetail,
+            "description": "Time slot overlap or Idempotency-Key payload conflict",
+        },
         422: {"model": ProblemDetail, "description": "Invalid slot interval or business rule"},
         429: {"model": ProblemDetail, "description": "Booking rate limit exceeded"},
     },
 )
 async def create_booking(
     payload: BookingCreateRequest,
+    response: Response,
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
     settings: Annotated[Settings, Depends(get_app_settings)],
     clock: Annotated[Clock, Depends(get_app_clock)],
     lock_manager: Annotated[ResourceLockManager, Depends(get_resource_locks)],
     metrics: Annotated[SlotGuardMetrics, Depends(get_metrics)],
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            min_length=1,
+            max_length=128,
+            description=(
+                "Optional client-supplied key (1-128 chars) enabling safe POST /bookings retries."
+            ),
+        ),
+    ] = None,
 ) -> BookingResponse:
     """Create a HOLD booking after serialized half-open interval overlap verification."""
-    return await _build_booking_service(
+    caller_id = current_user.id
+    result = await _build_booking_service(
         session, settings, clock, lock_manager, metrics
     ).create_booking(
-        current_user.id,
+        caller_id,
         payload,
+        idempotency_key=idempotency_key,
     )
+    if result.idempotent_replay:
+        response.headers["X-Idempotent-Replay"] = "true"
+    return result.booking
 
 
 @router.get(

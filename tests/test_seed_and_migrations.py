@@ -51,6 +51,7 @@ def test_alembic_migrations_build_expected_tables_and_indexes(tmp_path: Path) ->
             "refresh_tokens",
             "resources",
             "bookings",
+            "booking_idempotency_keys",
             "webhook_events",
             "outbox_notifications",
         }.issubset(tables)
@@ -58,6 +59,12 @@ def test_alembic_migrations_build_expected_tables_and_indexes(tmp_path: Path) ->
         booking_indexes = {idx["name"] for idx in inspector.get_indexes("bookings")}
         assert "ix_bookings_resource_status_window" in booking_indexes
         assert "ix_bookings_status_hold_expires_at" in booking_indexes
+
+        idem_uniques = {
+            tuple(uq["column_names"])
+            for uq in inspector.get_unique_constraints("booking_idempotency_keys")
+        }
+        assert ("user_id", "idempotency_key") in idem_uniques
 
         webhook_uniques = {
             tuple(uq["column_names"]) for uq in inspector.get_unique_constraints("webhook_events")

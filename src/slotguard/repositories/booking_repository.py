@@ -5,7 +5,7 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from slotguard.models.booking import Booking, BookingStatus
+from slotguard.models.booking import Booking, BookingIdempotencyKey, BookingStatus
 from slotguard.models.resource import Resource
 
 ACTIVE_BOOKING_STATUSES = (BookingStatus.HOLD.value, BookingStatus.CONFIRMED.value)
@@ -34,6 +34,30 @@ class BookingRepository:
         self._session.add(booking)
         await self._session.flush()
         return booking
+
+    async def get_idempotency_record(
+        self,
+        *,
+        user_id: int,
+        idempotency_key: str,
+    ) -> BookingIdempotencyKey | None:
+        """Fetch a persisted booking idempotency record scoped to (user_id, idempotency_key)."""
+        result = await self._session.execute(
+            select(BookingIdempotencyKey).where(
+                BookingIdempotencyKey.user_id == user_id,
+                BookingIdempotencyKey.idempotency_key == idempotency_key,
+            )
+        )
+        return result.scalar_one_or_none()
+
+    async def create_idempotency_record(
+        self,
+        record: BookingIdempotencyKey,
+    ) -> BookingIdempotencyKey:
+        """Persist a new booking idempotency key entry in the active transaction."""
+        self._session.add(record)
+        await self._session.flush()
+        return record
 
     async def list_active_overlapping(
         self,

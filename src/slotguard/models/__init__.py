@@ -1,6 +1,6 @@
 """SQLAlchemy ORM models."""
 
-from slotguard.models.booking import Booking, BookingStatus
+from slotguard.models.booking import Booking, BookingIdempotencyKey, BookingStatus
 from slotguard.models.resource import Resource, ResourceType
 from slotguard.models.user import RefreshToken, User, UserRole
 from slotguard.models.webhook import (
@@ -13,6 +13,7 @@ from slotguard.models.webhook import (
 
 __all__ = [
     "Booking",
+    "BookingIdempotencyKey",
     "BookingStatus",
     "NotificationType",
     "OutboxNotification",

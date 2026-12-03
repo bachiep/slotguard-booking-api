@@ -13,6 +13,7 @@ class AppError(Exception):
         status_code: int = 400,
         title: str = "Bad Request",
         error_type: str = "https://slotguard.dev/errors/bad-request",
+        error_code: str | None = None,
         headers: dict[str, str] | None = None,
         errors: list[dict[str, Any]] | None = None,
     ) -> None:
@@ -21,6 +22,7 @@ class AppError(Exception):
         self.status_code = status_code
         self.title = title
         self.error_type = error_type
+        self.error_code = error_code
         self.headers = headers
         self.errors = errors
 
@@ -65,12 +67,18 @@ class NotFoundError(AppError):
 class ConflictError(AppError):
     """State conflict such as overlapping booking interval or duplicate record."""
 
-    def __init__(self, detail: str = "The request conflicts with current state.") -> None:
+    def __init__(
+        self,
+        detail: str = "The request conflicts with current state.",
+        *,
+        error_code: str | None = None,
+    ) -> None:
         super().__init__(
             detail,
             status_code=409,
             title="Conflict",
             error_type="https://slotguard.dev/errors/conflict",
+            error_code=error_code,
         )
 
 

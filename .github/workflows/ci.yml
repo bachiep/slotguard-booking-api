@@ -33,8 +33,11 @@ jobs:
           ruff check .
           ruff format --check .
 
-      - name: Run Alembic migrations
-        run: alembic upgrade head
+      - name: Run Alembic migrations (upgrade -> downgrade -> upgrade)
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
 
       - name: Run test suite
         run: pytest -v
@@ -54,7 +57,7 @@ jobs:
         env:
           SEED_DEMO_ON_BOOT: "true"
           RATE_LIMIT_AUTH_REQUESTS: "200"
-          RATE_LIMIT_BOOKING_REQUESTS: "500"
+          RATE_LIMIT_BOOKING_REQUESTS: "2000"
           RATE_LIMIT_WEBHOOK_REQUESTS: "200"
         run: docker compose up -d --build
 
@@ -69,10 +72,11 @@ jobs:
           curl -fsS http://127.0.0.1:8102/api/v1/health
           curl -fsS http://127.0.0.1:8102/api/v1/resources | grep -q '"items"'
 
-      - name: Run 100-request double-booking & 30x HMAC replay benchmark on Postgres 16 + Redis 7
+      - name: Run concurrency, stepped load curve & idempotency benchmarks on Postgres 16 + Redis 7
         run: |
           python3 -m pip install --quiet httpx
-          python3 benchmarks/run_load_benchmark.py --base-url http://127.0.0.1:8102
+          python3 benchmarks/run_load_benchmark.py --base-url http://127.0.0.1:8102 --json-out /tmp/docker_benchmark_results.json
+          test -s /tmp/docker_benchmark_results.json
 
       - name: Tear down Compose stack
         if: always()
